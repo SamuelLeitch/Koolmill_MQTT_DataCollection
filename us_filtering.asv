@@ -1,0 +1,54 @@
+path = "data_us_20250829_14_48_07.json";
+
+lines = readlines(path, "EmptyLineRule","skip");
+
+times = zeros(1,size(lines,1), "single");
+data = zeros(1, size(lines,1), "int32");
+
+
+for i = 1:size(lines,1)
+
+    % data{i} = jsondecode(lines(i));
+    dec = jsondecode(lines(i));
+
+    t_split = string(dec.timestamp).split("T");
+
+    t = t_split{2};
+    
+    t = t(1:end-1);
+
+    time = 0;
+
+    values = string(t).split(":");
+
+    for j = 1:size(values, 1)
+        
+        time = time + str2double(values(j)) * (60 ^(3-j));
+        
+    end
+
+    bytes = dec.data(1:2);
+
+    val = bytes(1)*(2^8) + bytes(2);
+
+    times(i) = time;
+    data(i) = val;
+
+end
+
+sma = conv(data, [1/4 1/4 1/4 1/4], 'same');
+% lp = lowpass(data, )
+
+freq = fft(data);
+
+Fs = 10;
+T = 1/Fs;
+L = size(data,2);
+t = (0:l-1)*T;
+
+plot(Fs)
+
+% plot(times, data);
+% hold on;
+% plot(times, sma);
+% hold off;
