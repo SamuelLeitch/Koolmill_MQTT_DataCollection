@@ -3,7 +3,7 @@ import ssl
 from json import JSONDecoder, JSONEncoder, dumps
 import argparse
 import sys
-from datetime import datetime
+from datetime import datetime, timezone
 import time
 import math
 import numpy as np
@@ -15,9 +15,9 @@ keep_alive = 60
 # local_broker = "192.168.1.113"
 local_port = 1883
 
-ca_path = "AmazonRootCA1.pem"
-cert_path = "certificate.pem.crt"
-key_path = "private.pem.key"
+ca_path = "../certs/AmazonRootCA1.pem"
+cert_path = "../certs/certificate.pem.crt"
+key_path = "../certs/private.pem.key"
 
 # TODO:: helpers file!
 def b2f(b: bytes) -> float:
@@ -63,8 +63,9 @@ def setup(local: bool) -> mqtt.Client:
 
     return client
 
-def main(local, local_ip, forward):
-
+def main(forward):
+    local = True    
+    local_ip = "127.0.0.1"
     now = datetime.now()
     date = now.strftime("%Y%m%d_%H_%M_%S")
 
@@ -80,7 +81,7 @@ def main(local, local_ip, forward):
     global last_time 
     last_time = 0
 
-    local_client = setup(local)
+    local_client = setup(True)
     remote_client = setup(False)
 
     # local_client = mqtt.Client(client_id="test1", callback_api_version=mqtt.CallbackAPIVersion.VERSION2)
@@ -105,12 +106,14 @@ def main(local, local_ip, forward):
         print(message.topic)
         print(payload['timestamp'])
 
+
         # Need to ask which port the vibration sensor is plugged into
         if local:   
             if "databytes" in message.topic:
             # if True:
-                # to_write = {'timestamp': payload['timestamp'], 'data': payload['data']['bytes']}
-                to_write = {'timestamp': payload['timestamp'], 'data': payload['data']}
+                #to_write = {'timestamp': payload['timestamp'], 'data': payload['data']['bytes']}
+                to_write = {'timestamp': int(datetime.now(timezone.utc).timestamp()), 'data': payload['data']['bytes']}
+                #to_write = {'timestamp': payload['timestamp'], 'data': payload['data']}
                 if "master1port1" in message.topic:
                     with open(path_acc, "a") as f:
                         f.write(enc.encode(to_write).strip())
@@ -123,7 +126,7 @@ def main(local, local_ip, forward):
                 curr_time = time.time()
                 print(curr_time - last_time)
 
-                if curr_time - last_time >= 1:
+                if (curr_time - last_time) >= 1 and forward:
 
                     b = np.array(to_write['data'])
 
@@ -142,10 +145,10 @@ def main(local, local_ip, forward):
                     x_val = b2f(b_1)
                     y_val = b2f(b_2)
                     z_val = b2f(b_3)  
-
+                    
                     to_publish = {"x": x_val, "y": y_val, "z": z_val}
 
-                    remote_client.publish("/topic/vibration/IND_WAN_F1_02/tags", dumps(to_publish))
+                    remote_client.publish("/topic/vibration/IND_WAN_MAI_F1_02/tags", dumps(to_publish))
 
                     last_time = time.time()
 
@@ -154,36 +157,35 @@ def main(local, local_ip, forward):
         print(f"{client} failed to connect to MQTT broker")
 
     try:
-        if local:
-            local_client.connect(local_ip, local_port)
+        local_client.connect(local_ip, local_port)
             # local_client.connect("127.0.0.1", "1883")
-        else:
-            local_client.connect(remote_broker, remote_port)
-
         if forward:
-            remote_client.connect("127.0.0.1", 1883)
+            remote_client.connect(remote_broker, remote_port)
     except Exception as e:
         print(e)
 
     local_client.loop_start()
-    remote_client.loop_start()
+    if forward:
+        remote_client.loop_start()
 
     input("Press Enter to Halt!\n")
 
     local_client.disconnect()
+    if forward:
+        remote_client.disconnect()
 
 
 if __name__ == "__main__":
 
     parser = argparse.ArgumentParser()
-    parser.add_argument('--local', action="store_true", dest='local', default=False)
-    parser.add_argument('--address', action="store", dest="local_ip", default=None)
+    # parser.add_argument('--local', action="store_true", dest='local', default=False)
+    # parser.add_argument('--address', action="store", dest="local_ip", default=None)
     parser.add_argument('--forward', action='store_true', dest='forward', default = False)
 
     args = parser.parse_args()
 
-    if args.local and args.local_ip == None:
+    # if args.local and args.local_ip == None:
         # print()
-        sys.exit("Error: if using local broker, you MUST provide the IP address with --address")
+        # sys.exit("Error: if using local broker, you MUST provide the IP address with --address")
 
-    main(args.local, args.local_ip, args.forward)
+    main(args.forward)
